@@ -43,6 +43,14 @@ import multiviewRaw from "@assets/img/multiview.svg?raw";
   }
 
   function setMenuItemLabel(item: HTMLElement, label: string) {
+    // Legacy menus: the label element hides itself while marked as empty
+    const legacyLabel = item.querySelector("yt-formatted-string");
+    if (legacyLabel) {
+      legacyLabel.textContent = label;
+      legacyLabel.removeAttribute("is-empty");
+      return;
+    }
+
     // Find the innermost element that directly holds the "Add to queue" text
     const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
     let textNode: Node | null;
@@ -54,24 +62,34 @@ import multiviewRaw from "@assets/img/multiview.svg?raw";
     }
   }
 
+  // Fills in our label and icon. Legacy menu items (ytd-menu-service-item-renderer)
+  // reset their content and hide themselves once attached to the page, so this also
+  // runs after insertion. It does nothing when the item is already filled in.
+  function fillMenuItem(item: HTMLElement, isMultiview: boolean) {
+    const label = isMultiview ? "Open in Multiview" : "Open in Holodex";
+    if (
+      !item.hidden &&
+      item.textContent?.trim() === label &&
+      item.querySelector("svg")
+    )
+      return;
+
+    item.hidden = false;
+    setMenuItemLabel(item, label);
+    item
+      .querySelector("yt-icon, .yt-icon-shape")
+      ?.replaceChildren(
+        (isMultiview ? multiviewIcon : outlineIcon).cloneNode(true)
+      );
+  }
+
   function createMenuItem(
     templateItem: Element,
-    label: string,
-    icon: HTMLElement,
     isMultiview: boolean
   ): HTMLElement {
     const item = templateItem.cloneNode(true) as HTMLElement;
     item.classList.add(MENU_ITEM_CLASS);
-
-    // Replace the cloned label text ("Add to queue") with our label
-    setMenuItemLabel(item, label);
-
-    // Replace cloned YouTube icon with Holodex icon
-    const iconContainer = item.querySelector("yt-icon, .yt-icon-shape");
-    if (iconContainer) {
-      iconContainer.innerHTML = "";
-      iconContainer.appendChild(icon.cloneNode(true));
-    }
+    fillMenuItem(item, isMultiview);
 
     item.addEventListener(
       "click",
@@ -131,37 +149,36 @@ import multiviewRaw from "@assets/img/multiview.svg?raw";
       return SHARE_SVG_PREFIXES.some((prefix) => pathData.startsWith(prefix));
     });
 
-    const existingItems = listbox.querySelectorAll(`.${MENU_ITEM_CLASS}`);
+    const existingItems = listbox.querySelectorAll<HTMLElement>(
+      `.${MENU_ITEM_CLASS}`
+    );
     const hasShare = Boolean(shareItem && shareItem.parentElement === listbox);
 
     // Exit early if both items are already in their final target position (prevents observer loops)
     if (existingItems.length === 2) {
-      if (hasShare && shareItem!.nextElementSibling === existingItems[0])
+      const inPosition = hasShare
+        ? shareItem!.nextElementSibling === existingItems[0]
+        : listbox.lastElementChild === existingItems[1];
+      if (inPosition) {
+        existingItems.forEach((el, i) => fillMenuItem(el, i === 1));
         return;
-      if (!hasShare && listbox.lastElementChild === existingItems[1]) return;
+      }
     }
 
     // Clear any temporary/misplaced items and insert cleanly in the right spot
     existingItems.forEach((el) => el.remove());
 
-    const holodexItem = createMenuItem(
-      templateItem,
-      "Open in Holodex",
-      outlineIcon,
-      false
-    );
-    const multiviewItem = createMenuItem(
-      templateItem,
-      "Open in Multiview",
-      multiviewIcon,
-      true
-    );
+    const holodexItem = createMenuItem(templateItem, false);
+    const multiviewItem = createMenuItem(templateItem, true);
 
     if (hasShare) {
       shareItem!.after(holodexItem, multiviewItem);
     } else {
       listbox.append(holodexItem, multiviewItem);
     }
+
+    fillMenuItem(holodexItem, false);
+    fillMenuItem(multiviewItem, true);
   }
 
   // --- Popup Observer ---
