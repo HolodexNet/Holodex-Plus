@@ -1,15 +1,63 @@
-import { openHolodexUrl } from "@utils";
+import { Options, openHolodexUrl } from "@utils";
 import {
   action,
   contextMenus,
   DeclarativeNetRequest,
   declarativeNetRequest,
   runtime,
+  type Runtime,
 } from "webextension-polyfill";
 
 console.log("[Holodex+] background script loaded");
 
-runtime.onInstalled.addListener(() => {
+// --- Context Menu Management ---
+async function syncContextMenus(enabled: boolean) {
+  // Always clear existing items first to avoid duplicate ID errors on re-enable
+  await contextMenus.removeAll();
+  if (!enabled) return;
+
+  const ytVideoPages = [
+    "https://*.youtube.com/feed/*",
+    "https://*.youtube.com/watch?*",
+    "https://*.youtube.com/shorts/*",
+  ];
+
+  const ytChannelPages = [
+    "https://*.youtube.com/channel*",
+    "https://*.youtube.com/@*",
+  ];
+
+  contextMenus.create({
+    id: "openLinkHolodex",
+    title: "Open in Holodex",
+    contexts: ["link"],
+    targetUrlPatterns: [...ytVideoPages, ...ytChannelPages],
+  });
+
+  contextMenus.create({
+    id: "openLinkMultiview",
+    title: "Open in &Multiview",
+    contexts: ["link"],
+    targetUrlPatterns: ytVideoPages,
+  });
+
+  contextMenus.create({
+    id: "openPageHolodex",
+    title: "Open in Holodex",
+    contexts: ["page"],
+    documentUrlPatterns: [...ytVideoPages, ...ytChannelPages],
+  });
+
+  contextMenus.create({
+    id: "openPageMultiview",
+    title: "Open in &Multiview",
+    contexts: ["page"],
+    documentUrlPatterns: ytVideoPages,
+  });
+}
+
+// --- Initialization & Option Listeners ---
+runtime.onInstalled.addListener(async () => {
   // Define the rule to remove the "X-Frame-Options" header
   const rules = [
     {
@@ -25,8 +73,8 @@ runtime.onInstalled.addListener(() => {
         ],
       },
       condition: {
-        initiatorDomains: [ "youtube.com" ],
-        resourceTypes: [ "sub_frame", "main_frame" ],
+        initiatorDomains: ["youtube.com"],
+        resourceTypes: ["sub_frame", "main_frame"],
       },
     },
     {
@@ -44,69 +92,38 @@ runtime.onInstalled.addListener(() => {
       },
       condition: {
         urlFilter: "https://www.youtube.com/youtubei/v1/like/*",
-        resourceTypes: [ "xmlhttprequest" ],
+        resourceTypes: ["xmlhttprequest"],
       },
     },
   ] satisfies DeclarativeNetRequest.Rule[];
 
   // Clear existing rules and add the new rule
-  declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [ 1, 2 ],
+  void declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: [1, 2],
     addRules: rules,
   });
+
+  const isContextMenuEnabled = await Options.get("holodexInContextMenu");
+  await syncContextMenus(isContextMenuEnabled);
 });
 
-runtime.onInstalled.addListener(() => {
-  const ytVideoPages = [
-    "https://*.youtube.com/feed/*",
-    "https://*.youtube.com/watch?*",
-    "https://*.youtube.com/shorts/*",
-  ];
-
-  const ytChannelPages = [
-    "https://*.youtube.com/channel*",
-    "https://*.youtube.com/@*",
-  ];
-
-  contextMenus.create({
-    id: "openLinkHolodex",
-    title: "Open in Holodex",
-    contexts: [ "link" ],
-    targetUrlPatterns: [ ...ytVideoPages, ...ytChannelPages ],
-  });
-
-  contextMenus.create({
-    id: "openLinkMultiview",
-    title: "Open in Multiview",
-    contexts: [ "link" ],
-    targetUrlPatterns: ytVideoPages,
-  });
-
-  contextMenus.create({
-    id: "openPageHolodex",
-    title: "Open in Holodex",
-    contexts: [ "page" ],
-    documentUrlPatterns: [ ...ytVideoPages, ...ytChannelPages ],
-  });
-
-  contextMenus.create({
-    id: "openPageMultiview",
-    title: "Open in Multiview",
-    contexts: [ "page" ],
-    documentUrlPatterns: ytVideoPages,
-  });
-
+runtime.onStartup.addListener(async () => {
+  const isContextMenuEnabled = await Options.get("holodexInContextMenu");
+  await syncContextMenus(isContextMenuEnabled);
 });
 
+// React immediately when the user toggles the checkbox in Options
+Options.onChange("holodexInContextMenu", (newValue) => {
+  void syncContextMenus(Boolean(newValue));
+});
+
+// --- Action, Context Menu & Message Handlers ---
 contextMenus.onClicked.addListener(async (info, tab) => {
-  if (!(tab && tab.url)) return;
-  const linkUrl = info.linkUrl || tab.url;
-  let isMultiview = false;
+  const linkUrl = info.linkUrl || tab?.url;
+  if (!linkUrl) return;
 
-  const menuItem = info.menuItemId as string;
-
-  if (menuItem.includes("Multiview"))
-    isMultiview = true;
+  const menuItem = String(info.menuItemId);
+  const isMultiview = menuItem.includes("Multiview");
 
   await openHolodexUrl(linkUrl, tab, isMultiview);
 });
@@ -116,9 +133,32 @@ action.onClicked.addListener(async (tab) => {
   await openHolodexUrl(tab.url, tab);
 });
 
-runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.greeting === "ytButton_Click" && request.pageUrl && sender.tab) {
-    openHolodexUrl(request.pageUrl, sender.tab);
-    sendResponse();
+interface OpenHolodexMessage {
+  greeting: "openHolodex";
+  pageUrl: string;
+  isMultiview?: boolean;
+}
+
+function isOpenHolodexMessage(msg: unknown): msg is OpenHolodexMessage {
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    "greeting" in msg &&
+    msg.greeting === "openHolodex" &&
+    "pageUrl" in msg &&
+    typeof msg.pageUrl === "string"
+  );
+}
+
+runtime.onMessage.addListener(
+  (request: unknown, sender: Runtime.MessageSender) => {
+    if (isOpenHolodexMessage(request) && sender.tab) {
+      return openHolodexUrl(
+        request.pageUrl,
+        sender.tab,
+        Boolean(request.isMultiview)
+      );
+    }
+    return undefined;
   }
-});
+);

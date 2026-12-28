@@ -1,8 +1,16 @@
 {
   "compilerOptions": {
     "target": "esnext",
-    "types": [ "vite/client", "node", "chrome-types" ],
-    "lib": [ "dom", "dom.iterable", "esnext" ],
+    "types": [
+      "vite/client",
+      "node",
+      "chrome-types"
+    ],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": false,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -10,18 +18,29 @@
     "strict": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": false,
-    "module": "esnext",
-    "moduleResolution": "node",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "noEmit": true,
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@src/*": [ "src/*" ],
-      "@assets/*": [ "src/assets/*" ],
-      "@locales/*": [ "src/locales/*" ],
-      "@pages/*": [ "src/pages/*" ],
-      "@utils": [ "src/utils" ]
+      "@src/*": [
+        "src/*"
+      ],
+      "@assets/*": [
+        "src/assets/*"
+      ],
+      "@locales/*": [
+        "src/locales/*"
+      ],
+      "@pages/*": [
+        "src/pages/*"
+      ],
+      "@utils": [
+        "src/utils"
+      ]
     }
   },
   "include": [
@@ -30,5 +49,5 @@
     "vite.config.base.ts",
     "vite.config.chrome.ts",
     "vite.config.firefox.ts"
-  ],
+  ]
 }

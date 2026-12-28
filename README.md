@@ -1,5 +1,5 @@
 <div align="center">
-<img src="public/icon-128.png" alt="Holodex Plus logo"/>
+<img src="src/icons/128.png" alt="Holodex Plus logo"/>
 <h1>Holodex Plus</h1>
 </div>
 
@@ -7,8 +7,8 @@ The browser companion extension for [Holodex](https://holodex.net). It adds:
 
 - Chat replay for archived streams on Holodex
 - Liking YouTube videos without leaving Holodex
-- A button below YouTube videos that opens them in Holodex
-- Right-click menu items that open videos in Holodex or Multiview
+- Buttons below YouTube videos that open them in Holodex or Multiview
+- "Open in Holodex" and "Open in Multiview" in the right-click menu, and optionally in the ⋮ menu on YouTube video cards
 - TL Sync support
 
 Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/holodex-plus/mjcecbpccklceljomllkhilglcdcncbh) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/holodex-plus/).
@@ -51,6 +51,15 @@ To load it in Firefox:
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on** and select `dist_firefox/manifest.json`.
+
+After a rebuild, reload the extension on the same page, then refresh any open YouTube or Holodex tabs. For the options page, reopening it is enough.
+
+To see logs:
+
+- **Content scripts:** the page's own DevTools console.
+- **Background script:** the **service worker** link on the extension's card in Chrome, or **Inspect** in Firefox.
+
+`yarn lint` checks the code with ESLint, and `yarn format` formats it with Prettier.
 
 ## Releasing
 

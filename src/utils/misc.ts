@@ -14,15 +14,15 @@ export async function inject(scriptPath: string) {
   return el;
 }
 
-type Entries<T> = { [K in keyof T]: [ K, T[K] ] }[keyof T][];
+type Entries<T> = { [K in keyof T]: [K, T[K]] }[keyof T][];
 
 /**
  * Same as `Object.entries`, but strongly typed.
  *
  * **Only use this for constant objects!**
  */
-export function entries<T>(object: T): Entries<T> {
-  return Object.entries(object as any) as any;
+export function entries<T extends object>(object: T): Entries<T> {
+  return Object.entries(object) as Entries<T>;
 }
 
 /**
@@ -54,7 +54,7 @@ const encoder = new TextEncoder();
  */
 export async function sha1(message: string) {
   const bytes = new Uint8Array(
-    await crypto.subtle.digest("SHA-1", encoder.encode(message)),
+    await crypto.subtle.digest("SHA-1", encoder.encode(message))
   );
   let hash = "";
   for (let i = 0; i < bytes.length; ++i) {
@@ -81,7 +81,7 @@ export const svg = (d: string, clazz?: string) => {
 
 export function loadSVGElement(svgRaw: string) {
   const parser = new DOMParser();
-  const svgDoc = parser.parseFromString(svgRaw, 'image/svg+xml');
+  const svgDoc = parser.parseFromString(svgRaw, "image/svg+xml");
   return svgDoc.documentElement;
 }
 
@@ -107,7 +107,7 @@ interface WaitForOptions {
  */
 export function waitForDOMPredicate<T>(
   predicate: (mutations: MutationRecord[]) => T | null,
-  options?: WaitForOptions,
+  options?: WaitForOptions
 ) {
   const result = predicate([]);
   if (result) return Promise.resolve(result);
@@ -128,7 +128,7 @@ export function waitForDOMPredicate<T>(
       setTimeout(() => {
         observer.disconnect();
         reject(
-          new Error(`waitForDOMPredicate timed out after ${ timeout } msecs`),
+          new Error(`waitForDOMPredicate timed out after ${timeout} msecs`)
         );
       }, timeout);
     }
@@ -144,7 +144,24 @@ export function waitForDOMPredicate<T>(
 export function waitForElementId(id: string, options?: WaitForOptions) {
   return waitForDOMPredicate<Element>(
     () => document.getElementById(id),
-    options,
+    options
+  );
+}
+
+/**
+ * Finds the first element matching `targetSelector` inside `root`
+ * that contains all `requiredSelectors` descendants.
+ */
+export function findReadyTarget(
+  root: ParentNode,
+  targetSelector: string,
+  requiredSelectors: string[]
+): Element | null {
+  const candidates = Array.from(root.querySelectorAll(targetSelector));
+  return (
+    candidates.find((el) =>
+      requiredSelectors.every((selector) => el.querySelector(selector) !== null)
+    ) ?? null
   );
 }
 
@@ -153,7 +170,7 @@ export function validOrigin(origin: string) {
 }
 
 interface SearchObjectItem {
-  val: any;
+  val: unknown;
   prop: string;
   parent: SearchObjectItem | null;
 }
@@ -174,34 +191,42 @@ interface SearchObjectItem {
  * This does mean extra properties on objects that aren't included in entries() won't be iterated over.
  */
 export function searchObject<T>(
-  obj: any,
-  predicate: (val: SearchObjectItem) => T,
+  obj: unknown,
+  predicate: (val: SearchObjectItem) => T
 ) {
   return searchObjectHelper(
     { val: obj, prop: "", parent: null },
     predicate,
-    new Set(),
+    new Set()
   );
 }
 
 function searchObjectHelper<T>(
   item: SearchObjectItem,
   predicate: (val: SearchObjectItem) => T,
-  walked: Set<any>,
-) {
-  let result = predicate(item);
+  walked: Set<unknown>
+): T {
+  const result = predicate(item);
   if (result) return result;
   const obj = item.val;
   if (walked.has(obj)) return result;
   walked.add(obj);
-  if (obj === undefined || typeof obj !== "object") return result;
+  if (obj === null || typeof obj !== "object") return result;
+
   // Support de-facto entries() protocol used by Map and Set (and Array) types, along with standard object enumeration.
   // This does mean extra properties on objects of such types that aren't included in entries() won't be iterated over.
   const entries =
-    typeof obj.entries === "function" ? obj.entries() : Object.entries(obj);
-  for (const [ prop, val ] of entries) {
-    result = searchObjectHelper({ val, prop, parent: item }, predicate, walked);
-    if (result) return result;
+    "entries" in obj && typeof obj.entries === "function"
+      ? (obj.entries() as Iterable<[string, unknown]>)
+      : Object.entries(obj);
+
+  for (const [prop, val] of entries) {
+    const childResult = searchObjectHelper(
+      { val, prop, parent: item },
+      predicate,
+      walked
+    );
+    if (childResult) return childResult;
   }
   return result;
 }

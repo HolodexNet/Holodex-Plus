@@ -1,6 +1,6 @@
 import { ClientType, Innertube, UniversalCache } from "youtubei.js";
 import { ProtoframeDescriptor, ProtoframePubsub } from "protoframe";
-import type Format from "youtubei.js/dist/src/parser/classes/misc/Format";
+import { Misc } from "youtubei.js";
 
 console.log("[Holodex+]", "Initializing");
 
@@ -46,7 +46,7 @@ console.log("[Holodex+]", "Initializing");
 // } else {
 //   console.log(
 //     "[Holodex+]",
-//     "Configuring overrides, hopefully this is before the player loads", 
+//     "Configuring overrides, hopefully this is before the player loads",
 //     // @ts-expect-error "yt" is a YT global
 //     Object.keys(window.yt.player)
 //   );
@@ -71,8 +71,7 @@ console.log("[Holodex+]", "Initializing");
 //   }
 // }
 
-interface YTFFormat extends Format {
-}
+type YTFFormat = Misc.Format;
 
 const ytAudioDLProtocol: ProtoframeDescriptor<{
   fetchAudio: {
@@ -103,7 +102,11 @@ function u8ToB64(u8: Uint8Array, urlSafe = false) {
   return urlSafe ? base64.replace(/\//g, "_").replace(/\+/g, "-") : base64;
 }
 
-function computeHash(input: string | any[], start = 0, end = input.length) {
+function computeHash(
+  input: string | readonly number[],
+  start = 0,
+  end = input.length
+) {
   let hash = 0;
   for (let i = start; i < end; i++) {
     const code = typeof input === "string" ? input.charCodeAt(i) : input[i];
@@ -112,13 +115,16 @@ function computeHash(input: string | any[], start = 0, end = input.length) {
   return hash;
 }
 
-function generateKeyPair(keyMaterial: string | any[]) {
+function generateKeyPair(keyMaterial: string | readonly number[]) {
   const mid = keyMaterial.length >> 1;
-  return [ computeHash(keyMaterial, 0, mid), computeHash(keyMaterial, mid) ];
+  return [computeHash(keyMaterial, 0, mid), computeHash(keyMaterial, mid)];
 }
 
-function transformData(data: Uint8Array, keyMaterial: string | any[]) {
-  const [ key1, key2 ] = generateKeyPair(keyMaterial);
+function transformData(
+  data: Uint8Array,
+  keyMaterial: string | readonly number[]
+) {
+  const [key1, key2] = generateKeyPair(keyMaterial);
   const data32 = new Uint32Array(data.buffer);
   const firstWord = data32[0];
 
@@ -145,15 +151,20 @@ function transformData(data: Uint8Array, keyMaterial: string | any[]) {
   }
 }
 
-function decodeCachedPoToken(identifier: string | any[], encodedPoToken: string | null) {
-  const data = b64ToU8(typeof encodedPoToken === "string" ? encodedPoToken : "");
+function decodeCachedPoToken(
+  identifier: string | readonly number[],
+  encodedPoToken: string | null
+) {
+  const data = b64ToU8(
+    typeof encodedPoToken === "string" ? encodedPoToken : ""
+  );
   transformData(data, identifier);
 
   let index = 4;
   while (index < 7 && data[index] === 0) index++;
 
   // Not sure if these ever change, they're hardcoded in the original code. It's obviously for some kind of validation.
-  const VALIDATION_BYTES = [ 196, 200, 224, 18 ];
+  const VALIDATION_BYTES = [196, 200, 224, 18];
 
   for (let i = 0; i < VALIDATION_BYTES.length; i++) {
     if (data[index++] !== VALIDATION_BYTES[i])
@@ -171,13 +182,12 @@ function decodeCachedPoToken(identifier: string | any[], encodedPoToken: string 
   };
 }
 
-
 const manager = ProtoframePubsub.iframe(ytAudioDLProtocol);
 
 manager.handleAsk(
   "fetchAudio",
   async (
-    body,
+    body
   ): Promise<{ state: "ok" | "failed"; msg: string; format?: YTFFormat }> => {
     if (!body.videoId) {
       console.error("[Holodex+] No video ID");
@@ -192,8 +202,10 @@ manager.handleAsk(
       const visitorData = // @ts-expect-error "yt" is a YT global
         window.yt.config_["DATASYNC_ID"] || window.yt.config_["VISITOR_DATA"];
       const potKey = window.sessionStorage.getItem("iU5q-!O9@$");
-      console.log(potKey)
-      const potValue = window.sessionStorage.getItem((potKey ?? "_").split(",")[1]);
+      console.log(potKey);
+      const potValue = window.sessionStorage.getItem(
+        (potKey ?? "_").split(",")[1]
+      );
 
       // The first value should be either the user's visitor data or their datasync id (if they're logged in).
       console.log(visitorData, potValue);
@@ -207,7 +219,7 @@ manager.handleAsk(
         po_token: potToken.poToken,
         client_type: ClientType.WEB_EMBEDDED,
         fetch: async (url, options) => {
-          console.log(`Fetching: ${ url }, options: ${ JSON.stringify(options) }`);
+          console.log(`Fetching: ${url}, options: ${JSON.stringify(options)}`);
           let response = await window.fetch(url, {
             ...options,
             // redirect: "manual",
@@ -217,7 +229,7 @@ manager.handleAsk(
           if (response.status === 301 || response.status === 302) {
             const redirectedUrl = response.headers.get("Location");
             if (redirectedUrl) {
-              console.log(`Redirected to: ${ redirectedUrl }`);
+              console.log(`Redirected to: ${redirectedUrl}`);
               // Make a new request to the redirected URL, including headers if needed
               response = await window.fetch(redirectedUrl, {
                 ...options,
@@ -258,7 +270,7 @@ manager.handleAsk(
               let downloadedBytes = 0;
 
               const reader = rstream.getReader();
-              // eslint-disable-next-line no-constant-condition
+
               while (true) {
                 const x = await reader.read();
 
@@ -275,7 +287,7 @@ manager.handleAsk(
                   });
                 } else {
                   const progress = Math.round(
-                    (downloadedBytes / totalBytes) * 100,
+                    (downloadedBytes / totalBytes) * 100
                   );
                   manager.tell("progress", {
                     percentage: progress * 0.95,
@@ -302,7 +314,7 @@ manager.handleAsk(
                 msg: "Error occured: " + String(reason || "???"),
                 format: undefined,
               });
-            },
+            }
           );
       });
     } catch (e) {
@@ -314,5 +326,5 @@ manager.handleAsk(
         format: undefined,
       };
     }
-  },
+  }
 );
