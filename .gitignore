@@ -390,3 +390,10 @@ $RECYCLE.BIN/
 
 #generated manifest
 public/manifest.json
+
+# store credentials
+.env*
+*service-account*.json
+
+# packaged release files
+/release

@@ -1,0 +1,94 @@
+name: Release
+
+# Pushing a v* tag builds, creates a GitHub release and submits to both stores.
+# A manual run builds and checks the store credentials, but submits nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile
+      - run: yarn build
+      - run: yarn lint:firefox
+      - run: yarn package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  github-release:
+    name: GitHub release
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - run: gh release create "$GITHUB_REF_NAME" release/*.zip --verify-tag --title "$GITHUB_REF_NAME" --notes-file release/notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # One job per store, so a failed store can be re-run without resubmitting the other.
+  submit:
+    name: Submit to ${{ matrix.store }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: store-release
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - name: Submit to Chrome Web Store
+        if: matrix.store == 'chrome'
+        run: node scripts/submit.mjs chrome ${{ github.event_name != 'push' && '--dry-run' || '' }}
+        env:
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_SERVICE_ACCOUNT_JSON }}
+
+      - name: Submit to Firefox Add-ons
+        if: matrix.store == 'firefox'
+        run: node scripts/submit.mjs firefox ${{ github.event_name != 'push' && '--dry-run' || '' }}
+        env:
+          FIREFOX_AMO_ACC: ${{ secrets.FIREFOX_AMO_ACC }}
+          FIREFOX_AMO_SECRET: ${{ secrets.FIREFOX_AMO_SECRET }}
